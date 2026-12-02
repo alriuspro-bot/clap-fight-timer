@@ -2,7 +2,7 @@
 /* Clap & Fight Timer, web version for iPhone (and any browser).
    Same rules as the Android app: Get ready, then each round runs Fight, Out, Rest. */
 
-const VERSION = "1.1";
+const VERSION = "1.2";
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const now = () => performance.now();
@@ -428,7 +428,13 @@ function setVersion(offline) {
 }
 setVersion(false);
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(() => setVersion(true)).catch(() => {});
+  // A new version took over in the background: reload once so it shows right away.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (hadController && !reloaded && !onTimer) { reloaded = true; location.reload(); }
+  });
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(() => navigator.serviceWorker.ready).then(() => setVersion(true)).catch(() => {});
 }
 
 renderSetup();
