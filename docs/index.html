@@ -21,6 +21,7 @@
 <section id="setup">
   <div class="wrap">
     <header class="head">
+      <img class="head-logo" src="icons/logo.png" alt="BC logo">
       <h1>Clap &amp; Fight Timer</h1>
     </header>
 
@@ -50,14 +51,6 @@
 
     <div class="card">
       <label class="tog"><span><b>10-second clap warning</b><small>Claps 10 seconds before each phase ends</small></span><input type="checkbox" data-bool="clapWarning"></label>
-      <label class="tog"><span><b>Microphone</b><small>Lets the app hear your claps and voice</small></span><input type="checkbox" data-bool="micOn"></label>
-      <div id="micOpts">
-        <label class="tog"><span><b>Clap control</b><small>Clap twice to start, pause, or resume</small></span><input type="checkbox" data-bool="clapControl"></label>
-        <label class="tog"><span><b>Voice control</b><small>Say start, pause, next, or reset (works best online)</small></span><input type="checkbox" data-bool="voiceControl"></label>
-        <p class="sub">Mic sensitivity</p>
-        <div class="seg" id="sens"><button data-sens="0">Low</button><button data-sens="1">Medium</button><button data-sens="2">High</button></div>
-        <small class="hint">Use Low in a loud gym, High in a quiet room.</small>
-      </div>
     </div>
 
     <div class="card">
@@ -83,15 +76,12 @@
   <div class="tbar">
     <button class="ghost" id="back">Setup</button>
     <span class="grow"></span>
-    <button class="mic" id="micBtn"><span class="mdot"></span><span id="micTxt">MIC ON</span></button>
   </div>
   <img class="badge" src="icons/logo.png" alt="BC logo">
   <p id="round" class="round"></p>
   <p id="phase" class="phase"></p>
   <div class="clock"><span id="time">0:00</span></div>
   <p id="next" class="next"></p>
-  <p id="hint" class="hint2"></p>
-  <p id="heard" class="heard"></p>
   <div class="ctrls">
     <button class="ghost big" id="reset">RESET</button>
     <button class="main" id="mainBtn">START</button>

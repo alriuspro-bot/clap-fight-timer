@@ -1,9 +1,9 @@
 /* Saves every file on the phone on first load, so the app works with no internet.
    Bump CACHE on every release: the new files download in the background and are
    used on the next open. */
-const CACHE = "cft-web-1.0";
+const CACHE = "cft-web-1.1";
 const FILES = [
-  "./", "index.html", "style.css", "app.js", "clap-worklet.js", "manifest.webmanifest",
+  "./", "index.html", "style.css", "app.js", "manifest.webmanifest",
   "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable.png", "icons/logo.png",
   "sounds/beep.wav", "sounds/bell_fight.wav", "sounds/bell_out.wav", "sounds/bell_rest.wav",
   "sounds/clap_warning.wav", "sounds/whistle.wav",

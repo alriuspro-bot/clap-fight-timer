@@ -2,7 +2,7 @@
 /* Clap & Fight Timer, web version for iPhone (and any browser).
    Same rules as the Android app: Get ready, then each round runs Fight, Out, Rest. */
 
-const VERSION = "1.0";
+const VERSION = "1.1";
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const now = () => performance.now();
@@ -10,7 +10,7 @@ const now = () => performance.now();
 /* ---------------- settings ---------------- */
 const DEFAULTS = {
   fightSec: 180, outSec: 0, restSec: 300, rounds: 6, readySec: 10,
-  clapWarning: true, micOn: true, clapControl: true, voiceControl: false, sensitivity: 1,
+  clapWarning: true,
   musicOn: false, shuffle: true, musicVolume: 0.6,
 };
 const KEY = "cft-settings";
@@ -27,9 +27,7 @@ function setCfg(patch) {
   cfg = { ...cfg, ...patch };
   save();
   renderSetup();
-  refreshMic();
 }
-const handsFree = () => cfg.micOn && (cfg.clapControl || cfg.voiceControl);
 
 function fmt(total) {
   const s = Math.max(0, Math.round(total));
@@ -46,8 +44,6 @@ function renderSetup() {
   $("#roundsVal").textContent = cfg.rounds;
   $("#readyVal").textContent = cfg.readySec === 0 ? "Off" : `${cfg.readySec}s`;
   $$("[data-bool]").forEach((el) => { el.checked = !!cfg[el.dataset.bool]; });
-  $("#micOpts").hidden = !cfg.micOn;
-  $$("#sens button").forEach((b) => b.classList.toggle("on", +b.dataset.sens === cfg.sensitivity));
   $("#musicOpts").hidden = !cfg.musicOn;
   $("#musicVol").value = cfg.musicVolume;
   const total = cfg.readySec + cfg.rounds * (cfg.fightSec + cfg.outSec) + Math.max(0, cfg.rounds - 1) * cfg.restSec;
@@ -67,7 +63,6 @@ $$("[data-count]").forEach((b) => b.addEventListener("click", () => {
   setCfg({ [k]: k === "rounds" ? clamp(cfg.rounds + d, 1, 50) : clamp(cfg.readySec + d, 0, 60) });
 }));
 $$("[data-bool]").forEach((el) => el.addEventListener("change", () => setCfg({ [el.dataset.bool]: el.checked })));
-$$("#sens button").forEach((b) => b.addEventListener("click", () => setCfg({ sensitivity: +b.dataset.sens })));
 $("#musicVol").addEventListener("input", (e) => { cfg.musicVolume = +e.target.value; save(); applyMusicVolume(); });
 $("#resetDefaults").addEventListener("click", () => setCfg({ ...DEFAULTS }));
 $$("[data-go]").forEach((b) => b.addEventListener("click", openTimer));
@@ -115,11 +110,12 @@ $("#dlgSave").addEventListener("click", () => { if (checkDialog()) { setCfg({ [d
 /* ---------------- audio ---------------- */
 const SFX = { clap_warning: 1400, bell_fight: 2400, bell_out: 2700, bell_rest: 3200, beep: 200, whistle: 400 };
 let ac = null, sfxGain, musicGain, buffers = {};
-let busyUntil = 0; // ms, performance.now() clock: mic ignores the app's own sounds until then
 
 async function initAudio() {
   if (!ac) {
     ac = new (window.AudioContext || window.webkitAudioContext)();
+    // iPhone: 'playback' keeps sounds playing even with the silent switch on.
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
     sfxGain = ac.createGain(); sfxGain.connect(ac.destination);
     musicGain = ac.createGain(); musicGain.connect(ac.destination);
     applyMusicVolume();
@@ -138,22 +134,14 @@ function play(name) {
   src.buffer = buffers[name];
   src.connect(sfxGain);
   src.start();
-  const len = SFX[name] + 400;
-  busyUntil = Math.max(busyUntil, now() + len);
-  if (clapNode) clapNode.port.postMessage({ busyUntil: ac.currentTime + len / 1000 });
-  duckMusic(len);
-}
-
-/* iPhone: 'playback' ignores the silent switch; mic needs 'play-and-record'. */
-function setAudioSession(withMic) {
-  try { if (navigator.audioSession) navigator.audioSession.type = withMic ? "play-and-record" : "playback"; } catch {}
+  duckMusic(SFX[name] + 400);
 }
 
 /* ---------------- timer engine ---------------- */
 const PHASE = { READY: "GET READY", FIGHT: "FIGHT", OUT: "OUT", REST: "REST" };
 let phases = [], index = 0, phaseEndAt = 0, pausedRemaining = 0, warned = false, lastBeep = -1;
 let status = "IDLE"; // IDLE RUNNING PAUSED DONE
-let remainingMs = 0, ticker = null, heard = "";
+let remainingMs = 0, ticker = null;
 
 function buildPhases() {
   const p = [];
@@ -169,10 +157,9 @@ function buildPhases() {
 function resetTimer() {
   stopTicker();
   stopMusic();
-  phases = buildPhases(); index = 0; status = "IDLE"; heard = "";
+  phases = buildPhases(); index = 0; status = "IDLE";
   remainingMs = phases[0] ? phases[0].ms : 0;
   renderTimer();
-  refreshMic();
 }
 
 async function start() {
@@ -183,7 +170,6 @@ async function start() {
   if (cfg.musicOn) await startMusic(); // music first so the opening bell can dip it
   enterPhase(now());
   runTicker();
-  refreshMic();
 }
 
 function pause() {
@@ -241,7 +227,6 @@ function finish() {
   play("bell_rest");
   status = "DONE"; remainingMs = 0;
   renderTimer();
-  refreshMic();
   setTimeout(() => { if (status === "DONE") stopMusic(); }, SFX.bell_rest);
 }
 
@@ -298,16 +283,8 @@ function renderTimer() {
     : nx && status !== "IDLE" ? `Next: ${PHASE[nx.kind]} ${fmt(nx.ms / 1000)}`
     : status === "IDLE" && phases[1] ? `Next: ${PHASE[phases[1].kind]} ${fmt(phases[1].ms / 1000)}`
     : "Last phase";
-  const listening = micActive;
-  $("#hint").textContent = !listening ? ""
-    : status === "RUNNING" ? `Clap twice${cfg.voiceControl ? ' or say "pause"' : " to pause"}`
-    : `Clap twice${cfg.voiceControl ? ' or say "start"' : " to start"}`;
-  $("#heard").textContent = heard ? `Heard: ${heard}` : "";
   $("#mainBtn").textContent = { IDLE: "START", RUNNING: "PAUSE", PAUSED: "RESUME", DONE: "AGAIN" }[status];
   $("#skip").disabled = !(status === "RUNNING" || status === "PAUSED");
-  const mic = $("#micBtn");
-  mic.classList.toggle("off", !handsFree());
-  $("#micTxt").textContent = handsFree() ? "MIC ON" : "MIC OFF";
 }
 
 /* Make the time as big as the space allows. */
@@ -328,13 +305,6 @@ $("#mainBtn").addEventListener("click", toggle);
 $("#reset").addEventListener("click", resetTimer);
 $("#skip").addEventListener("click", skip);
 $("#back").addEventListener("click", closeTimer);
-$("#micBtn").addEventListener("click", async () => {
-  const on = !handsFree();
-  setCfg(on ? { micOn: true, clapControl: cfg.clapControl || !cfg.voiceControl } : { micOn: false });
-  await initAudio();
-  refreshMic();
-  renderTimer();
-});
 
 let onTimer = false;
 async function openTimer() {
@@ -351,7 +321,6 @@ function closeTimer() {
   resetTimer();
   $("#timer").hidden = true;
   $("#setup").hidden = false;
-  refreshMic();
   releaseAwake();
 }
 
@@ -364,89 +333,6 @@ function releaseAwake() { try { wakeLock && wakeLock.release(); } catch {} wakeL
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && onTimer) { keepAwake(); if (ac && ac.state !== "running") ac.resume(); }
 });
-
-/* ---------------- hands-free: claps + voice ---------------- */
-let micStream = null, micSource = null, clapNode = null, micActive = false, recog = null, recogWanted = false, lastVoice = 0;
-
-async function refreshMic() {
-  const want = onTimer && handsFree() && document.visibilityState === "visible";
-  if (want && !micActive) await startMic();
-  else if (!want && micActive) stopMic();
-  if (clapNode) clapNode.port.postMessage({ sensitivity: cfg.sensitivity, enabled: cfg.clapControl });
-  if (micActive && cfg.voiceControl) startVoice(); else stopVoice();
-  if (onTimer) renderTimer();
-}
-
-async function startMic() {
-  try {
-    await initAudio();
-    setAudioSession(true);
-    micStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    });
-    if (!clapReady) { await ac.audioWorklet.addModule("clap-worklet.js"); clapReady = true; }
-    micSource = ac.createMediaStreamSource(micStream);
-    clapNode = new AudioWorkletNode(ac, "clap-detector");
-    clapNode.port.onmessage = (e) => { if (e.data === "double") handsFreeCommand("toggle", "double clap"); };
-    const sink = ac.createGain(); sink.gain.value = 0;
-    micSource.connect(clapNode); clapNode.connect(sink); sink.connect(ac.destination);
-    micActive = true;
-  } catch (e) {
-    micActive = false;
-    heard = "Mic not allowed. Check Settings > Safari > Microphone.";
-    setAudioSession(false);
-  }
-}
-let clapReady = false;
-
-function stopMic() {
-  try { micSource && micSource.disconnect(); clapNode && clapNode.disconnect(); } catch {}
-  if (micStream) micStream.getTracks().forEach((t) => t.stop());
-  micStream = micSource = clapNode = null;
-  micActive = false;
-  stopVoice();
-  setAudioSession(false);
-}
-
-const WORDS = { start: "start", go: "start", resume: "start", pause: "pause", stop: "pause", reset: "reset", next: "skip", skip: "skip" };
-function startVoice() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR || recogWanted) return;
-  recogWanted = true;
-  const begin = () => {
-    if (!recogWanted) return;
-    recog = new SR();
-    recog.lang = "en-US"; recog.continuous = true; recog.interimResults = true;
-    recog.onresult = (e) => {
-      if (now() < busyUntil) return;
-      const r = e.results[e.results.length - 1];
-      const words = r[0].transcript.toLowerCase().split(/\W+/);
-      const hit = words.find((w) => WORDS[w]);
-      if (hit && now() - lastVoice > 1500) { lastVoice = now(); handsFreeCommand(WORDS[hit], `"${hit}"`); try { recog.stop(); } catch {} }
-    };
-    recog.onend = () => { recog = null; if (recogWanted) setTimeout(begin, 300); };
-    recog.onerror = () => {};
-    try { recog.start(); } catch {}
-  };
-  begin();
-}
-function stopVoice() {
-  recogWanted = false;
-  try { recog && recog.abort(); } catch {}
-  recog = null;
-}
-
-function handsFreeCommand(cmd, what) {
-  heard = what;
-  if (cmd === "toggle") toggle();
-  else if (cmd === "start") { if (status === "PAUSED") resume(); else if (status === "IDLE" || status === "DONE") start(); }
-  else if (cmd === "pause") pause();
-  else if (cmd === "reset") { resetTimer(); heard = what; }
-  else if (cmd === "skip") skip();
-  renderTimer();
-}
-
-document.addEventListener("visibilitychange", () => refreshMic());
 
 /* ---------------- background music (songs saved on the phone) ---------------- */
 let songs = []; // {id, name, blob}

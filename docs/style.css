@@ -30,7 +30,9 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
   padding: calc(env(safe-area-inset-top) + 12px) max(16px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 24px) max(16px, env(safe-area-inset-left));
   display: grid; gap: 12px;
 }
-h1 { font-size: 26px; font-weight: 900; margin: 6px 0; }
+.head { display: flex; align-items: center; gap: 12px; }
+.head-logo { width: 56px; height: 56px; border-radius: 50%; background: #fff; border: 2px solid #fff; flex: none; }
+h1 { font-size: 26px; font-weight: 900; margin: 6px 0; line-height: 1.1; }
 .tip { background: #2a2416; border-radius: 14px; padding: 12px 14px; font-size: 15px; }
 .share { font-weight: 700; color: #64b5f6; }
 .go {
