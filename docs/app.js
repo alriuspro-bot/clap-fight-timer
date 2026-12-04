@@ -2,7 +2,7 @@
 /* Clap & Fight Timer, web version for iPhone (and any browser).
    Same rules as the Android app: Get ready, then each round runs Fight, Out, Rest. */
 
-const VERSION = "1.2";
+const VERSION = "1.3";
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const now = () => performance.now();
@@ -108,14 +108,14 @@ $("#dlgCancel").addEventListener("click", closeDialog);
 $("#dlgSave").addEventListener("click", () => { if (checkDialog()) { setCfg({ [dlgKey]: dialogValue().total }); closeDialog(); } });
 
 /* ---------------- audio ---------------- */
-const SFX = { clap_warning: 1400, bell_fight: 2400, bell_out: 2700, bell_rest: 3200, beep: 200, whistle: 400 };
+const SFX = { clap_warning: 1400, bell_fight: 2400, bell_out: 2700, bell_rest: 3200, beep: 200, bell_pause: 3000 };
 let ac = null, sfxGain, musicGain, buffers = {};
 
 async function initAudio() {
   if (!ac) {
     ac = new (window.AudioContext || window.webkitAudioContext)();
-    // iPhone: 'playback' keeps sounds playing even with the silent switch on.
-    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+    // iPhone: 'ambient' mixes with music from other apps instead of stopping it.
+    try { if (navigator.audioSession) navigator.audioSession.type = "ambient"; } catch {}
     sfxGain = ac.createGain(); sfxGain.connect(ac.destination);
     musicGain = ac.createGain(); musicGain.connect(ac.destination);
     applyMusicVolume();
@@ -134,7 +134,6 @@ function play(name) {
   src.buffer = buffers[name];
   src.connect(sfxGain);
   src.start();
-  duckMusic(SFX[name] + 400);
 }
 
 /* ---------------- timer engine ---------------- */
@@ -167,14 +166,14 @@ async function start() {
   phases = buildPhases();
   if (!phases.length) return;
   index = 0;
-  if (cfg.musicOn) await startMusic(); // music first so the opening bell can dip it
+  if (cfg.musicOn) await startMusic();
   enterPhase(now());
   runTicker();
 }
 
 function pause() {
   if (status !== "RUNNING") return;
-  play("whistle");
+  play("bell_pause");
   pauseMusic();
   stopTicker();
   pausedRemaining = Math.max(0, phaseEndAt - now());
@@ -186,7 +185,7 @@ function pause() {
 async function resume() {
   if (status !== "PAUSED") return;
   await initAudio();
-  play("whistle");
+  play("bell_pause");
   resumeMusic();
   phaseEndAt = now() + pausedRemaining;
   status = "RUNNING";
@@ -242,7 +241,7 @@ function tick() {
   if (p.kind === "READY") {
     const sec = Math.ceil(rem / 1000);
     if (sec >= 1 && sec <= 3 && sec !== lastBeep) { lastBeep = sec; play("beep"); }
-  } else if (!warned && rem <= 10000 && p.ms > 10000) {
+  } else if (!warned && rem <= 30000 && p.ms > 30000) {
     warned = true;
     if (cfg.clapWarning) play("clap_warning");
   }
@@ -336,7 +335,7 @@ document.addEventListener("visibilitychange", () => {
 
 /* ---------------- background music (songs saved on the phone) ---------------- */
 let songs = []; // {id, name, blob}
-let musicEl = null, musicSrcNode = null, queue = [], qpos = 0, musicPlaying = false, duckTimer = null, ducked = false;
+let musicEl = null, musicSrcNode = null, queue = [], qpos = 0, musicPlaying = false;
 
 function db() {
   return new Promise((ok, bad) => {
@@ -376,13 +375,7 @@ $("#clearSongs").addEventListener("click", async () => {
 });
 
 function applyMusicVolume() {
-  if (musicGain) musicGain.gain.value = ducked ? cfg.musicVolume * 0.25 : cfg.musicVolume;
-}
-function duckMusic(ms) {
-  if (!musicPlaying) return;
-  ducked = true; applyMusicVolume();
-  clearTimeout(duckTimer);
-  duckTimer = setTimeout(() => { ducked = false; applyMusicVolume(); }, ms);
+  if (musicGain) musicGain.gain.value = cfg.musicVolume;
 }
 async function startMusic() {
   stopMusic();
