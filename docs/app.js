@@ -2,22 +2,28 @@
 /* Clap & Fight Timer, web version for iPhone (and any browser).
    Same rules as the Android app: Get ready, then each round runs Fight, Out, Rest. */
 
-const VERSION = "1.3";
+const VERSION = "1.4";
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const now = () => performance.now();
 
 /* ---------------- settings ---------------- */
 const DEFAULTS = {
-  fightSec: 180, outSec: 0, restSec: 300, rounds: 6, readySec: 10,
+  fightSec: 180, outSec: 0, restSec: 300, rounds: 6, readySec: 5,
   clapWarning: true,
   musicOn: false, shuffle: true, musicVolume: 0.6,
 };
 const KEY = "cft-settings";
 let cfg = load();
+save();
 
 function load() {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; }
+  try {
+    const c = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || "{}") };
+    // 1.4: Get ready default went from 10 s to 5 s. Move anyone still on the old default.
+    if (!c.readyV3) { if (c.readySec === 10) c.readySec = 5; c.readyV3 = true; }
+    return c;
+  }
   catch { return { ...DEFAULTS }; }
 }
 function save() {
